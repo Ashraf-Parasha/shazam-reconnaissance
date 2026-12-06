@@ -1,0 +1,62 @@
+{
+  "durees": [
+    0.5,
+    1,
+    1.5,
+    2,
+    3,
+    5
+  ],
+  "acc_decalage": [
+    0.919047619047619,
+    0.9571428571428572,
+    0.9809523809523809,
+    0.9952380952380953,
+    1.0,
+    1.0
+  ],
+  "acc_naif": [
+    0.8666666666666667,
+    0.9238095238095239,
+    0.9761904761904762,
+    0.9809523809523809,
+    0.9952380952380953,
+    1.0
+  ],
+  "erreur_position_s": [
+    0.010657596371882086,
+    0.012925170068027212,
+    0.013424036281179138,
+    0.011156462585034013,
+    0.011927437641723358,
+    0.012018140589569161
+  ],
+  "contraste": [
+    8.2,
+    17.25,
+    28.083333333333336,
+    39.91666666666667,
+    56.75,
+    86.625
+  ],
+  "contraste_naif": [
+    4.417211328976035,
+    6.242857142857143,
+    6.954545454545455,
+    8.374125874125873,
+    8.70637408568443,
+    8.847371396269079
+  ],
+  "duree_min_100pct": 3,
+  "morceaux": [
+    "147793__setuniman__sweet-waltz-0i-22mi",
+    "442789__lena-orsa__happy-music-pistachio-ice-cream-ragtime",
+    "Hungarian_Dance_number_5_-_Allegro_in_F_sharp_minor_(string_orchestra)",
+    "Karissa_Hobbs_-_Lets_Go_Fishin",
+    "Kevin_MacLeod_-_P_I_Tchaikovsky_Dance_of_the_Sugar_Plum_Fairy",
+    "Kevin_MacLeod_-_Vibe_Ace",
+    "admiralbob77_-_Choice_-_Drum-bass"
+  ],
+  "empreintes": 143251,
+  "extraits_par_duree": 210
+}

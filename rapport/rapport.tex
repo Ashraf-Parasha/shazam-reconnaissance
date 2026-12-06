@@ -1,0 +1,373 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{rapport-ash}
+
+% Couleurs des illustrations (palette de la charte commune), chacune avec un sens :
+% bleu = signal et spectrogramme, orange = pics, vert = empreintes, prune = vote, gris = hasard et repères.
+\colorlet{nuit}{couleurA}
+\colorlet{or}{couleurB}
+\colorlet{vert}{couleurC}
+\colorlet{rose}{couleurD}
+\colorlet{cyan}{couleurA}
+\colorlet{gris}{couleurE}
+\colorlet{fond}{black!5}
+
+\begin{document}
+
+\titrerapport{Comment Shazam reconnaît-il une musique ?}{Construire un Shazam miniature pour comprendre l'algorithme}{}
+
+% ================================================================== 1
+\section{Problématique}
+
+Une chanson passe dans un café. On sort son téléphone, on lance Shazam, et au bout de quelques secondes le titre s'affiche, alors que le téléphone n'a entendu qu'un fragment du morceau, mêlé aux conversations, à travers un petit micro. L'application cherche pourtant parmi des dizaines de millions de titres.
+
+La question de ce travail est volontairement simple :
+\begin{cle}
+\centering\emph{Quel mécanisme permet de retrouver un morceau à partir de quelques secondes d'écoute,\\ et combien de secondes suffisent ?}
+\end{cle}
+
+Pour y répondre, on reconstruit l'algorithme publié par Avery Wang, cofondateur de Shazam, en 2003 (voir la référence en fin de document). On l'écrit en une centaine de lignes de Python, on l'applique à une petite bibliothèque de 7 morceaux libres de droits, puis on lui fait écouter des centaines d'extraits tirés au hasard. Le but n'est pas de battre Shazam mais de comprendre \emph{pourquoi} sa méthode fonctionne. On verra que tout repose sur une idée étonnamment simple : vérifier que les indices trouvés tombent \emph{tous au même moment}. La figure~\ref{fig:chaine} résume la démarche que les parties suivantes détaillent.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  etape/.style={rounded corners=2pt, draw=#1, fill=#1!8, line width=0.8pt, minimum height=1.25cm,
+                text width=2.65cm, align=center, font=\footnotesize},
+  fl/.style={-{Stealth[length=2.4mm]}, line width=0.9pt, color=gris}]
+  \node[etape=cyan] (son) {\textbf{Son}\\[1pt]{\scriptsize vibration de l'air}};
+  \node[etape=nuit, right=0.6cm of son] (spec) {\textbf{Spectrogramme}\\[1pt]{\scriptsize image du son\\ par Fourier}};
+  \node[etape=or, right=0.6cm of spec] (const) {\textbf{Constellation}\\[1pt]{\scriptsize les pics d'énergie}};
+  \node[etape=vert, right=0.6cm of const] (emp) {\textbf{Empreintes}\\[1pt]{\scriptsize paires de pics}};
+  \node[etape=rose, right=0.6cm of emp] (vote) {\textbf{Vote}\\[1pt]{\scriptsize sur les décalages}};
+  \draw[fl] (son) -- (spec);
+  \draw[fl] (spec) -- (const);
+  \draw[fl] (const) -- (emp);
+  \draw[fl] (emp) -- (vote);
+  \node[below=0.55cm of emp, draw=gris, dashed, rounded corners=3pt, font=\small, align=center, text width=4.6cm]
+       (base) {\textbf{Annuaire} (table de hachage)\\{\scriptsize 143\,251 empreintes des 7 morceaux}};
+  \draw[fl] (emp) -- (base);
+  \draw[fl] (base.east) -| (vote.south);
+  \node[right=0.35cm of vote, font=\small\bfseries, color=rose, align=center] (titre) {« Vibe Ace »\\[-1pt]{\scriptsize\color{black}\mdseries à 20,3 s}};
+  \draw[fl] (vote) -- (titre);
+\end{tikzpicture}}
+\caption{La chaîne de reconnaissance. Les morceaux de la bibliothèque passent une fois dans les quatre premières étapes pour remplir l'annuaire ; un extrait inconnu y passe à son tour, puis le vote désigne le morceau et l'instant où l'extrait commence.}
+\label{fig:chaine}
+\end{figure}
+
+% ================================================================== 2
+\section{Définitions des termes}
+
+Cette partie explique, sans prérequis de traitement du signal, les mots utilisés dans la suite.
+
+\begin{defi}{Son numérique}
+Un son est une vibration de l'air. Un micro la convertit en une courbe qui monte et descend très vite, et l'ordinateur en garde une valeur à intervalles réguliers : c'est l'\emph{échantillonnage}. À $f_s = 11\,025$ valeurs par seconde, 3 secondes de musique deviennent une liste de 33\,075 nombres. Sous cette forme, deux enregistrements du même morceau ne se ressemblent presque pas : un léger décalage ou un changement de volume modifie tous les nombres. Il faut donc une autre représentation.
+\end{defi}
+
+\begin{defi}{Fréquence}
+Une note de musique est une vibration régulière ; le nombre de vibrations par seconde, mesuré en hertz (Hz), est sa fréquence. Une basse vibre à quelques dizaines de hertz, le la du diapason à 440~Hz, une cymbale à plusieurs milliers. Un vrai son est un mélange de nombreuses fréquences jouées en même temps.
+\end{defi}
+
+\begin{defi}{Transformée de Fourier}
+C'est l'outil mathématique qui démêle ce mélange : à partir de la courbe du son, elle indique quelle quantité de chaque fréquence elle contient. On peut la voir comme un prisme qui décompose la lumière blanche en couleurs, appliqué au son.
+\end{defi}
+
+\begin{defi}{Fenêtre glissante}
+Une musique change sans cesse : la transformée de Fourier d'un morceau entier mélangerait toutes ses notes. On découpe donc le son en courtes tranches de 93~millisecondes qui se chevauchent à moitié (figure~\ref{fig:fenetre}), et l'on applique Fourier à chacune. Chaque tranche est adoucie à ses bords par une \emph{fenêtre de Hann}, une cloche qui évite les coupures brutales.
+\end{defi}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1.15cm,y=0.75cm]
+  \draw[gris, line width=0.6pt, domain=0:11.5, samples=400, smooth]
+    plot (\x, {0.55*sin(400*\x)*(0.6+0.4*sin(60*\x)) + 0.25*sin(1300*\x)});
+  \foreach \c/\col in {1.5/solid, 3.0/dashed, 4.5/solid, 6.0/dashed, 7.5/solid} {
+    \draw[nuit, \col, line width=1pt, domain=\c-1.5:\c+1.5, samples=60, smooth]
+      plot (\x, {1.25*(sin(60*(\x-\c+1.5)))^2 + 0.05});
+  }
+  \draw[decorate,decoration={brace,mirror,amplitude=5pt}] (0,-1.1) -- (3,-1.1)
+    node[midway,below=5pt,font=\scriptsize]{une fenêtre : $N=1024$ valeurs (93 ms)};
+  \draw[decorate,decoration={brace,amplitude=5pt}] (1.5,1.55) -- (3,1.55)
+    node[midway,above=5pt,font=\scriptsize]{pas $H = 512$ (46 ms)};
+  \node[font=\scriptsize, gris] at (10.0,1.5) {\dots on continue jusqu'à la fin};
+  \draw[-{Stealth}, gris, line width=0.8pt] (11.8,0) -- (12.6,0) node[right,font=\scriptsize,black,align=left]{une colonne\\du spectro-\\gramme par\\fenêtre};
+\end{tikzpicture}}
+\caption{La transformée de Fourier à fenêtre glissante. On multiplie le signal (en gris) par une fenêtre en cloche, on calcule le contenu en fréquences de ce morceau de 93~ms, puis on avance la fenêtre de 46~ms et on recommence.}
+\label{fig:fenetre}
+\end{figure}
+
+\begin{defi}{Spectrogramme}
+En plaçant côte à côte les résultats de toutes les fenêtres, on obtient une image du son : le temps en abscisse, la fréquence en ordonnée, et une couleur d'autant plus vive que la fréquence est présente à cet instant. C'est la partition que la machine sait lire (figure~\ref{fig:constellation}, à gauche).
+\end{defi}
+
+\begin{defi}{Pic d'énergie}
+Un point du spectrogramme plus intense que tous ses voisins proches : une note qui ressort nettement à un instant donné. Ces pics ont une propriété précieuse : si le son est un peu abîmé, par un bruit de fond ou un mauvais haut-parleur, les points les plus forts restent en général les plus forts.
+\end{defi}
+
+\begin{defi}{Constellation}
+L'ensemble des pics d'un morceau, vu comme un nuage de points sur le plan temps-fréquence, comme les étoiles brillantes d'un ciel de nuit. On jette tout le reste du spectrogramme : le morceau est réduit à quelques centaines de points par minute.
+\end{defi}
+
+\begin{defi}{Empreinte}
+Une étoile seule ne dit pas grand-chose : une note à 440~Hz apparaît dans des milliers de chansons. On relie donc les étoiles par paires. Une empreinte est le triplet $(f_1, f_2, \Delta t)$ formé de la fréquence d'un premier pic (l'\emph{ancre}), de celle d'un second pic un peu plus tard, et du temps qui les sépare (figure~\ref{fig:paire}). C'est un petit mot de code, bien plus rare qu'une note isolée.
+\end{defi}
+
+\begin{defi}{Hachage, table de hachage}
+Une table de hachage est un annuaire informatique : on lui donne une clé, ici une empreinte, et elle renvoie immédiatement la liste des endroits où cette clé a été rencontrée, sans parcourir toute la bibliothèque. Le temps de recherche ne dépend pas du nombre de morceaux, ce qui rend l'approche praticable sur des millions de titres.
+\end{defi}
+
+\begin{defi}{Décalage temporel et vote}
+Quand une empreinte de l'extrait est retrouvée dans un morceau, on calcule le \emph{décalage} : l'instant où elle apparaît dans le morceau, moins l'instant où elle apparaît dans l'extrait. Chaque empreinte retrouvée « vote » pour son décalage. Si l'extrait vient vraiment de ce morceau, toutes les vraies correspondances donnent le même décalage, l'instant où l'extrait commence dans le morceau, et les votes s'empilent sur une seule case. C'est l'astuce centrale, expliquée en détail en partie~4.
+\end{defi}
+
+% ================================================================== 3
+\section{Méthodes}
+
+\subsection{Les données}
+
+La bibliothèque compte 7 morceaux libres de droits, soit 8,4 minutes de musique, issus des exemples de la bibliothèque Python \texttt{librosa}. Trois proviennent du \emph{Free Music Archive}. Les styles sont volontairement variés : jazz, ragtime au piano, orchestre à cordes, batterie et basse.
+
+\begin{center}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrl}
+\toprule
+Morceau & Artiste & Durée & Licence \\
+\midrule
+Sweet Waltz & Setuniman & 49 s & CC BY-NC 3.0 (Freesound) \\
+Pistachio Ice Cream Ragtime & The Piano Lady & 71 s & CC BY-NC 3.0 (Freesound) \\
+Danse hongroise n\textsuperscript{o}\,5 & J.~Brahms / US Army Strings & 46 s & domaine public (Musopen) \\
+Let's Go Fishin' & Karissa Hobbs & 133 s & CC BY 3.0 (Free Music Archive) \\
+Danse de la Fée Dragée & P.\,I.~Tchaïkovski / K.~MacLeod & 120 s & CC BY 3.0 (Free Music Archive) \\
+Vibe Ace & Kevin MacLeod & 62 s & CC BY 3.0 (Free Music Archive) \\
+Choice (batterie et basse) & Admiral Bob & 25 s & CC BY-NC (ccMixter) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{La chaîne de traitement}
+
+Chaque morceau est converti en mono et ramené à 11\,025 échantillons par seconde : au-delà de 5,5~kHz, il y a peu d'information utile à la reconnaissance. On calcule ensuite son spectrogramme avec des fenêtres de 1024 échantillons (93~ms) avancées de 512 (46~ms). Les pics sont les maxima locaux dans un voisinage de 0,46~s sur 215~Hz, à condition de dépasser d'au moins 10~dB le niveau moyen du spectrogramme. Chaque pic est apparié aux 10 pics suivants situés à moins de 3~secondes, ce qui donne environ 284 empreintes par seconde de musique, 143\,251 au total. Elles sont rangées dans une table de hachage qui associe à chaque empreinte la liste des couples (morceau, instant de l'ancre).
+
+Pour reconnaître un extrait, on calcule ses empreintes de la même façon, on les cherche dans la table, et l'on construit pour chaque morceau l'histogramme des décalages. Le morceau désigné est celui dont l'histogramme a la plus haute barre ; la position de cette barre donne l'instant où commence l'extrait.
+
+\subsection{Le protocole de test}
+
+Pour chaque durée d'écoute de 0,5 ; 1 ; 1,5 ; 2 ; 3 et 5 secondes, on tire 30 extraits au hasard dans chacun des 7 morceaux, soit 210 essais par durée et 1\,260 au total. Les instants de départ sont quelconques, donc non alignés sur la grille des fenêtres : l'extrait ne produit pas exactement les mêmes colonnes de spectrogramme que le morceau, ce qui teste vraiment la méthode.
+
+Deux contrôles accompagnent la mesure. \emph{Validation} : le décalage gagnant doit redonner l'instant de départ réel de l'extrait, que l'on connaît puisqu'on l'a tiré. \emph{Témoin} : on refait la même recherche sans vote, en désignant simplement le morceau qui partage le plus d'empreintes avec l'extrait. La comparaison isole l'apport du vote.
+
+% ================================================================== 4
+\section{Calculs}
+
+\subsection{Transformée de Fourier à fenêtre glissante}
+
+Soit $x[n]$ le signal échantillonné, $w$ la fenêtre de Hann de longueur $N = 1024$ et $H = 512$ le pas. Le contenu en fréquences de la fenêtre numéro $m$ est
+\[
+X(m,k) \;=\; \sum_{n=0}^{N-1} x[n + mH]\; w[n]\; e^{-2i\pi kn/N},
+\qquad w[n] = \sin^2\!\Big(\frac{\pi n}{N}\Big),
+\]
+où l'indice $k = 0,\dots,N/2$ repère la fréquence $f_k = k f_s/N$ et $m$ l'instant $t_m = mH/f_s$. Avec nos réglages, une colonne correspond à $46$~ms et une ligne à $10{,}8$~Hz. Le spectrogramme est le module en décibels :
+\[
+S(m,k) = 20\log_{10}\big|X(m,k)\big| .
+\]
+Le choix de $N$ est un compromis : une fenêtre longue distingue des fréquences proches ($\Delta f = f_s/N$) mais situe mal les événements dans le temps ($\Delta t = N/f_s$), et inversement. On ne peut pas gagner sur les deux tableaux à la fois : ici $\Delta f\,\Delta t = 1$ quel que soit $N$. C'est le principe d'incertitude de Gabor.
+
+\subsection{Constellation et empreintes}
+
+Notons $\mathcal V(m,k)$ le voisinage de 10 colonnes sur 20 lignes centré en $(m,k)$, et $\overline S$ la moyenne du spectrogramme. La constellation est
+\[
+\mathcal P = \Big\{ (m,k) \;:\; S(m,k) = \max_{\mathcal V(m,k)} S \quad\text{et}\quad S(m,k) > \overline S + 10~\text{dB} \Big\}.
+\]
+Les pics étant triés dans le temps, chaque ancre $(m_1,k_1)$ est appariée aux 10 pics suivants $(m_2,k_2)$ tels que $0 < m_2 - m_1 \le 64$. On range dans la table
+\[
+h = (k_1,\; k_2,\; m_2 - m_1) \;\longmapsto\; (s,\; m_1),
+\]
+où $s$ est le numéro du morceau. Pourquoi des paires ? Un pic seul ne peut prendre que 513 valeurs de fréquence ; une paire en prend jusqu'à $513 \times 513 \times 64 \approx 1{,}7\cdot 10^{7}$. Une empreinte est donc environ trente mille fois plus spécifique qu'une note isolée. Et comme elle ne contient que l'écart $\Delta t$, elle ne dépend pas du moment où l'on a commencé à écouter.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{0.78\linewidth}{!}{%
+\begin{tikzpicture}[x=0.9cm,y=0.62cm]
+  \fill[fond] (0,0) rectangle (12,5.6);
+  \draw[-{Stealth}, gris] (0,0) -- (12.4,0) node[right,font=\scriptsize,black]{temps};
+  \draw[-{Stealth}, gris] (0,0) -- (0,6.0) node[above,font=\scriptsize,black]{fréquence};
+  \foreach \t/\f in {0.6/1.2, 1.3/4.6, 2.2/0.6, 3.1/3.8, 4.4/1.9, 4.8/5.0, 5.9/2.8, 6.6/0.9, 7.5/4.2, 8.3/1.6, 9.1/3.3, 10.2/0.7, 10.8/4.8, 11.5/2.4}
+     \fill[or] (\t,\f) circle (2.4pt);
+  \draw[vert, dashed, line width=0.7pt, rounded corners=2pt] (3.4,0.25) rectangle (8.0,5.4);
+  \node[vert, font=\scriptsize, align=center] at (5.7,5.95) {zone cible : les pics suivants};
+  \fill[vert] (3.1,3.8) circle (3.2pt);
+  \node[left, font=\scriptsize, vert] at (3.0,3.8) {ancre};
+  \foreach \t/\f in {4.4/1.9, 4.8/5.0, 5.9/2.8, 6.6/0.9, 7.5/4.2}
+     \draw[vert!45, line width=0.7pt] (3.1,3.8) -- (\t,\f);
+  \draw[vert, line width=1.6pt] (3.1,3.8) -- (5.9,2.8);
+  \draw[densely dotted, gris] (3.1,3.8) -- (3.1,0);
+  \draw[densely dotted, gris] (5.9,2.8) -- (5.9,0);
+  \draw[{Stealth}-{Stealth}, black, line width=0.6pt] (3.1,-0.55) -- node[below,font=\scriptsize]{$\Delta t$} (5.9,-0.55);
+  \draw[densely dotted, gris] (3.1,3.8) -- (0,3.8) node[left,font=\scriptsize,black]{$f_1$};
+  \draw[densely dotted, gris] (5.9,2.8) -- (0,2.8) node[left,font=\scriptsize,black]{$f_2$};
+  \node[draw=vert, fill=white, rounded corners=2pt, font=\small, right] at (8.5,-1.25) {empreinte $= (f_1,\, f_2,\, \Delta t)$};
+\end{tikzpicture}}
+\caption{Fabrication des empreintes. Chaque étoile sert tour à tour d'ancre et se relie aux pics de sa zone cible. La paire mise en évidence donne l'empreinte $(f_1, f_2, \Delta t)$, rangée dans l'annuaire avec le numéro du morceau et l'instant de l'ancre.}
+\label{fig:paire}
+\end{figure}
+
+\subsection{Le vote sur les décalages}
+
+Pour chaque empreinte $h$ de l'extrait, apparue à l'instant $m'$, et chaque entrée $(s, m)$ de la table associée à $h$, on enregistre le décalage $\delta = m - m'$. Le score d'un morceau est la hauteur de la plus haute barre de son histogramme des décalages :
+\[
+\text{score}(s) = \max_{\delta}\; \#\big\{\, (h, m', m) \;:\; m - m' = \delta \,\big\},
+\qquad
+\hat s = \arg\max_s\, \text{score}(s),
+\qquad
+\hat\tau = \hat\delta\,\frac{H}{f_s}.
+\]
+
+\textbf{Pourquoi le bon morceau fait une barre.} Supposons que l'extrait commence à l'instant $\tau$ du morceau $s$. Un pic entendu à l'instant $m'$ de l'extrait est le même que celui situé à l'instant $m = m' + \tau f_s/H$ du morceau. Cela vaut pour \emph{toutes} les vraies correspondances : elles ont toutes le même décalage $\delta = \tau f_s / H$. Le score du bon morceau est donc proche du nombre d'empreintes retrouvées, qui croît proportionnellement à la durée d'écoute $d$.
+
+\textbf{Pourquoi un mauvais morceau n'en fait pas.} Les coïncidences fortuites, elles, n'ont aucune raison de s'aligner : elles se répartissent à peu près au hasard sur les $L$ décalages possibles. Prenons l'exemple réel de la figure~\ref{fig:decalages}. La Fée Dragée dure 120~s, soit $L \approx 2\,580$ décalages possibles, et partage $M = 62$ empreintes avec l'extrait de « Vibe Ace ». Si ces 62 votes tombent au hasard, le nombre moyen de cases recevant au moins $k$ votes vaut environ
+\[
+L \binom{M}{k} L^{-k} \;\approx\;
+\begin{cases}
+0{,}73 & \text{pour } k = 2,\\
+0{,}006 & \text{pour } k = 3.
+\end{cases}
+\]
+On s'attend donc à une barre maximale de 2, ce qu'on observe. Le bon morceau, lui, en a 174.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=0.55cm,y=0.5cm]
+  % extrait
+  \node[font=\small\bfseries, anchor=east] at (-0.3,6.6) {extrait};
+  \fill[fond] (0,6.1) rectangle (6,7.1);
+  \foreach \t in {0.8,2.1,3.0,4.6,5.4} \fill[or] (\t,6.6) circle (2.6pt);
+  \node[font=\scriptsize, gris] at (3,7.55) {instants $m'$};
+  % morceau
+  \node[font=\small\bfseries, anchor=east] at (-0.3,4.2) {morceau};
+  \fill[fond] (0,3.7) rectangle (20,4.7);
+  \foreach \t in {1.2,3.3,6.2,8.6,10.8,12.1,13.0,14.6,15.4,17.8,19.0} \fill[or] (\t,4.2) circle (2.6pt);
+  \foreach \t in {10.8,12.1,13.0,14.6,15.4} \fill[rose] (\t,4.2) circle (3pt);
+  \draw[rose, decorate, decoration={brace,mirror,amplitude=4pt}] (10,3.5) -- (16,3.5)
+     node[midway,below=4pt,font=\scriptsize]{même motif, décalé de $\tau = 10$};
+  \foreach \a/\b in {0.8/10.8,2.1/12.1,3.0/13.0,4.6/14.6,5.4/15.4}
+     \draw[-{Stealth[length=1.6mm]}, rose!70, line width=0.5pt] (\a,6.3) -- (\b,4.5);
+  \draw[-{Stealth[length=1.6mm]}, gris!80, densely dashed, line width=0.5pt] (2.1,6.3) -- (6.2,4.5);
+  \draw[-{Stealth[length=1.6mm]}, gris!80, densely dashed, line width=0.5pt] (4.6,6.3) -- (17.8,4.5);
+  % histogramme
+  \begin{scope}[shift={(23,3.3)}]
+    \draw[gris] (0,0) -- (9,0) node[right,font=\scriptsize,black]{$\delta$};
+    \draw[gris] (0,0) -- (0,4.6);
+    \foreach \x/\h in {1.5/0.6, 4.1/0.6} \fill[gris] (\x-0.25,0) rectangle (\x+0.25,\h);
+    \fill[rose] (6.75,0) rectangle (7.25,3.6);
+    \node[font=\scriptsize, rose, above] at (7,3.6) {5 votes};
+    \node[font=\scriptsize, below] at (7,0) {10};
+    \node[font=\scriptsize, align=center] at (4.5,-1.3) {histogramme des décalages};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Le principe du vote. Les vraies correspondances (flèches pleines) relient chaque pic de l'extrait à son homologue dans le morceau : elles ont toutes le même décalage $\tau$ et s'empilent sur une seule barre. Les coïncidences fortuites (flèches pointillées) tombent sur des décalages quelconques et restent isolées.}
+\label{fig:vote}
+\end{figure}
+
+\textbf{Pourquoi c'est indispensable à grande échelle.} Sans vote, on comparerait le nombre total d'empreintes communes : environ $\rho\, d$ pour le bon morceau ($\rho$ empreintes retrouvées par seconde) contre $M \propto d$ pour un mauvais. Le rapport entre les deux ne dépend plus de la durée d'écoute : écouter plus longtemps n'aide pas. Avec le vote, le bon morceau garde un score $\approx \rho\, d$ alors que le meilleur mauvais candidat reste bloqué à quelques unités, et l'écart se creuse à chaque seconde. Dans une base de millions de titres, où il y aura toujours un mauvais morceau avec beaucoup de coïncidences, c'est ce qui sépare une méthode qui marche d'une méthode noyée dans le bruit.
+
+\begin{cle}
+\textbf{À retenir.} Ce n'est pas le \emph{nombre} d'empreintes communes qui identifie un morceau, c'est leur \emph{cohérence temporelle} : les vraies correspondances sont toutes décalées du même temps, les coïncidences fortuites ne le sont pas.
+\end{cle}
+
+% ================================================================== 5
+\section{Résultats}
+
+La bibliothèque produit 143\,251 empreintes. La construction de l'annuaire et les 1\,260 recherches prennent environ 4 secondes au total.
+
+\subsection{Un exemple : trois secondes de « Vibe Ace »}
+
+L'extrait commence à 20,30~s du morceau. Son spectrogramme contient 141 pics, qui donnent 700 empreintes (figure~\ref{fig:constellation}). Dans l'annuaire, ces empreintes renvoient 710 correspondances vers « Vibe Ace », dont 174 tombent exactement au même décalage, 20,29~s. Le meilleur des autres morceaux, la Fée Dragée, reçoit 62 correspondances mais jamais plus de 2 sur un même décalage (figure~\ref{fig:decalages}).
+
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.88\linewidth]{../figures_couleur/constellation.png}
+\caption{À gauche, le spectrogramme de l'extrait : les colonnes sombres sont les coups de batterie, les lignes horizontales les notes tenues. À droite, la constellation de 141 pics et quelques-unes des paires qui forment les empreintes.}
+\label{fig:constellation}
+\vspace{0.6em}
+\centering
+\includegraphics[width=0.88\linewidth]{../figures_couleur/decalages.png}
+\caption{Histogrammes des décalages pour l'extrait de « Vibe Ace ». À gauche, le bon morceau : une barre de 174 votes surgit à 20,29~s, pour un départ réel à 20,30~s. À droite, le meilleur des autres : les votes sont éparpillés.}
+\label{fig:decalages}
+\end{figure}
+
+\subsection{Sur 1\,260 extraits tirés au hasard}
+
+\begin{center}
+\small
+\begin{tabular}{ccccc}
+\toprule
+Durée & \multicolumn{2}{c}{Bonnes réponses (210 essais)} & \multicolumn{2}{c}{Avance sur le 2\textsuperscript{e} candidat (médiane)} \\
+d'écoute & avec le vote & sans le vote & avec le vote & sans le vote \\
+\midrule
+0,5 s & 91,9 \% & 86,7 \% & $\times 8$ & $\times 4$ \\
+1 s   & 95,7 \% & 92,4 \% & $\times 17$ & $\times 6$ \\
+1,5 s & 98,1 \% & 97,6 \% & $\times 28$ & $\times 7$ \\
+2 s   & 99,5 \% & 98,1 \% & $\times 40$ & $\times 8$ \\
+\textbf{3 s} & \textbf{100 \%} & 99,5 \% & $\times 57$ & $\times 9$ \\
+5 s   & 100 \% & 100 \% & $\times 87$ & $\times 9$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{figure}[!h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=acc, width=0.47\linewidth, height=5.2cm, xlabel={durée d'écoute (s)}, ylabel={bonnes réponses (\%)},
+  ymin=85, ymax=101, xmin=0, xmax=5.5, xtick={0.5,1,2,3,5}, xticklabels={{0,5},1,2,3,5},
+  tick label style={font=\scriptsize}, label style={font=\small}, grid=major, grid style={gris!25},
+  legend style={font=\scriptsize, at={(0.97,0.03)}, anchor=south east}]
+  \addplot[rose, line width=1.2pt, mark=*] coordinates {(0.5,91.9)(1,95.7)(1.5,98.1)(2,99.5)(3,100)(5,100)};
+  \addplot[gris, line width=1.2pt, dashed, mark=square*] coordinates {(0.5,86.7)(1,92.4)(1.5,97.6)(2,98.1)(3,99.5)(5,100)};
+  \legend{avec le vote, sans le vote}
+\end{axis}
+\begin{axis}[at={($(acc.east)+(1.9cm,0)$)}, anchor=west, width=0.47\linewidth, height=5.2cm, xlabel={durée d'écoute (s)},
+  ylabel={avance du bon morceau ($\times$)}, ymin=0, ymax=95, xmin=0, xmax=5.5, xtick={0.5,1,2,3,5}, xticklabels={{0,5},1,2,3,5},
+  tick label style={font=\scriptsize}, label style={font=\small}, grid=major, grid style={gris!25},
+  legend style={font=\scriptsize, at={(0.03,0.97)}, anchor=north west}]
+  \addplot[rose, line width=1.2pt, mark=*] coordinates {(0.5,8.2)(1,17.25)(1.5,28.1)(2,39.9)(3,56.75)(5,86.6)};
+  \addplot[gris, line width=1.2pt, dashed, mark=square*] coordinates {(0.5,4.4)(1,6.2)(1.5,7.0)(2,8.4)(3,8.7)(5,8.8)};
+  \legend{avec le vote, sans le vote}
+\end{axis}
+\end{tikzpicture}
+\caption{À gauche, la proportion de morceaux bien reconnus selon la durée d'écoute. À droite, l'avance du bon morceau sur le meilleur des autres : elle croît d'environ $\times 17$ par seconde avec le vote, et plafonne autour de $\times 9$ sans lui.}
+\label{fig:resultats}
+\end{figure}
+
+\textbf{Résultat principal : trois secondes d'écoute suffisent à identifier le bon morceau dans 100 \% des 210 essais.} Avec une seule seconde, la méthode a déjà raison 96 fois sur 100.
+
+\textbf{Validation.} Le décalage gagnant redonne l'instant de départ réel de l'extrait à 11~ms près en médiane, quelle que soit la durée d'écoute. C'est moins d'un quart de colonne du spectrogramme (46~ms) : l'algorithme sait non seulement \emph{quel} morceau il entend, mais \emph{où} il en est dans ce morceau.
+
+\textbf{Où se trompe-t-il ?} Les erreurs aux durées courtes se concentrent sur « Choice » : 11 des 17 échecs à 0,5~s, 4 des 9 à 1~s. C'est une piste réduite à la batterie et à la basse, dont les pics sont surtout des coups de batterie : ils couvrent tout le spectre et se ressemblent d'un morceau à l'autre. C'est l'explication la plus probable, que nous n'avons pas testée plus loin. À partir de 2~s, il ne reste qu'une erreur sur 210, sur la danse hongroise.
+
+% ================================================================== 6
+\section{Conclusion et limites}
+
+\subsection{Ce qu'il faut retenir}
+
+Shazam ne reconnaît pas une mélodie au sens où nous l'entendons. Il transforme le son en image grâce à la transformée de Fourier, ne garde de cette image que les points les plus brillants, et les relie par paires pour fabriquer des mots de code rares et faciles à chercher. La vraie astuce vient ensuite : parmi toutes les empreintes retrouvées, il ne retient que celles qui racontent la même histoire, c'est-à-dire qui sont toutes décalées du même temps. Sur notre bibliothèque, trois secondes suffisent pour ne jamais se tromper, et le décalage gagnant indique en prime la position de l'extrait au centième de seconde près.
+
+L'expérience montre surtout pourquoi la méthode passe à l'échelle. Compter les empreintes communes fonctionne presque aussi bien sur 7 morceaux, mais l'avance du bon morceau plafonne. Avec le vote, elle augmente à chaque seconde d'écoute. C'est cette propriété, et non la qualité des empreintes seule, qui permet de chercher parmi des dizaines de millions de titres.
+
+\subsection{Limites}
+
+\begin{itemize}[leftmargin=1.2em, itemsep=0.2em]
+\item \textbf{Des extraits propres.} Les extraits sont pris directement dans les fichiers, sans bruit, sans micro ni haut-parleur. C'est un choix de cadrage pour isoler le mécanisme : le vrai Shazam doit en plus résister au bruit d'un café, ce que la sélection des pics les plus forts est justement censée permettre.
+\item \textbf{Une petite bibliothèque.} 7 morceaux et 8,4 minutes de musique. Sur une grande base, les taux de reconnaissance seraient plus faibles ; l'avance du bon morceau sur les autres est l'indicateur qui s'extrapole le mieux.
+\item \textbf{Des paramètres réglés à la main.} La taille du voisinage, le seuil de 10~dB et le nombre de paires par ancre ont été choisis après un seul essai comparatif, sans optimisation systématique.
+\item \textbf{Pas d'invariance au tempo ni à la hauteur.} Si l'on accélère un morceau, les écarts $\Delta t$ changent ; si on le transpose, les fréquences $f_1$ et $f_2$ changent. Dans les deux cas, les empreintes ne correspondent plus. Une reprise chantée par un autre artiste n'est donc pas reconnue.
+\item \textbf{Licences.} Trois morceaux sont sous licence non commerciale (CC BY-NC), ce qui convient à une démonstration pédagogique mais pas à un usage commercial.
+\end{itemize}
+
+\subsection{Référence}
+
+A.~Wang (2003), \emph{An Industrial-Strength Audio Search Algorithm}, Proceedings of the 4th International Conference on Music Information Retrieval (ISMIR).
+
+\end{document}
