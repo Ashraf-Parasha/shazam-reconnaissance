@@ -5,7 +5,7 @@ Traitement du signal · transformée de Fourier · hachage · probabilités · P
 
 ![Constellation de pics d'un extrait](figures/constellation.png)
 
-📄 [Rapport PDF (8 pages)](rapport/rapport.pdf) · 🎬 Vidéo explicative (environ 6 min) : [français](shazam_explication_fr.mp4) · [English](shazam_explication_en.mp4) · [animation courte (49 s)](shazam_animation.mp4)
+📄 [Rapport PDF (8 pages)](rapport/rapport.pdf) · 🎬 Vidéo explicative (environ 6 min) : [français](shazam_explication_fr.mp4) · [English](shazam_explication_en.mp4) · [animation courte (49 s)](shazam_animation.mp4) · 🇬🇧 [Version anglaise de ce projet](https://github.com/Ashraf-Parasha/audio-fingerprinting)
 
 ## Problématique
 
