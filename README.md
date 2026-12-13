@@ -12,12 +12,9 @@ Traitement du signal · transformée de Fourier · hachage · probabilités · P
 On fait écouter quelques secondes d'un morceau à un téléphone et il en donne le titre, même au milieu
 d'une base de dizaines de millions de morceaux. **Quel mécanisme permet ça, et combien de secondes suffisent ?**
 
-## Réponse en une ligne
+## Résultat principal
 
-Avec un extrait de **3 secondes**, le bon morceau est trouvé dans **210 essais sur 210** (96 % avec
-1 seconde), et l'instant de départ de l'extrait est retrouvé à **11 ms près** (médiane). Le secret : les
-empreintes communes doivent être **toutes décalées du même temps**. Ce vote fait grandir l'écart entre le
-bon morceau et les autres avec la durée de l'extrait (×87 à 5 s), alors que sans vote il plafonne à ×9.
+Sur la base de sept morceaux, le vote par décalage temporel identifie **210 extraits sur 210 à trois secondes**. L’erreur médiane sur l’instant de départ est alors de **11,93 ms** (environ 12 ms). Avec une seconde de signal, le taux de reconnaissance tombe à 95,7 %. Le vote privilégie les empreintes qui indiquent le même décalage dans le morceau de référence.
 
 ## Données
 

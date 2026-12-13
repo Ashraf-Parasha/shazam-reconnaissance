@@ -343,7 +343,7 @@ d'écoute & avec le vote & sans le vote & avec le vote & sans le vote \\
 
 \textbf{Résultat principal : trois secondes d'écoute suffisent à identifier le bon morceau dans 100 \% des 210 essais.} Avec une seule seconde, la méthode a déjà raison 96 fois sur 100.
 
-\textbf{Validation.} Le décalage gagnant redonne l'instant de départ réel de l'extrait à 11~ms près en médiane, quelle que soit la durée d'écoute. C'est moins d'un quart de colonne du spectrogramme (46~ms) : l'algorithme sait non seulement \emph{quel} morceau il entend, mais \emph{où} il en est dans ce morceau.
+\textbf{Validation.} Sur les extraits de trois secondes, l'erreur médiane sur la position de départ est de 11,93~ms, soit environ 12~ms. Selon la durée de l'extrait, les médianes vont de 10,66 à 13,42~ms, pour un pas de spectrogramme de 46~ms.
 
 \textbf{Où se trompe-t-il ?} Les erreurs aux durées courtes se concentrent sur « Choice » : 11 des 17 échecs à 0,5~s, 4 des 9 à 1~s. C'est une piste réduite à la batterie et à la basse, dont les pics sont surtout des coups de batterie : ils couvrent tout le spectre et se ressemblent d'un morceau à l'autre. C'est l'explication la plus probable, que nous n'avons pas testée plus loin. À partir de 2~s, il ne reste qu'une erreur sur 210, sur la danse hongroise.
 
