@@ -5,7 +5,7 @@ Traitement du signal · transformée de Fourier · hachage · probabilités · P
 
 ![Constellation de pics d'un extrait](figures/constellation.png)
 
-📄 [Rapport PDF (8 pages)](rapport/rapport.pdf) · 🎬 Vidéo explicative (environ 6 min) : [français](shazam_explication_fr.mp4) · [anglais](shazam_explication_en.mp4) · [animation courte (49 s)](shazam_animation.mp4) · 🇬🇧 [Version anglaise de ce projet](https://github.com/Ashraf-Parasha/audio-fingerprinting)
+📄 [Rapport PDF (7 pages)](rapport/rapport.pdf) · 🎬 Vidéo explicative (environ 6 min) : [français](shazam_explication_fr.mp4) · [anglais](shazam_explication_en.mp4) · [animation courte (49 s)](shazam_animation.mp4) · 🇬🇧 [Version anglaise de ce projet](https://github.com/Ashraf-Parasha/audio-fingerprinting)
 
 ## Problématique
 
@@ -80,7 +80,7 @@ une nappe d'accords **synthétisée par [bande_son.py](bande_son.py)**, sans sou
 | `figures.py`, `figures_couleur.py`, `figures_nb.py` | Figures du README et du rapport |
 | `scene_explication.py`, `scene_shazam.py` | Vidéo explicative et animation courte (Manim) |
 | `audio/` | Les 7 morceaux et leurs licences |
-| `rapport/` | Rapport de 8 pages et sa source LaTeX |
+| `rapport/` | Rapport de 7 pages et sa source LaTeX |
 
 ## Référence
 

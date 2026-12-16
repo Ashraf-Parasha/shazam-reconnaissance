@@ -352,19 +352,13 @@ d'écoute & avec le vote & sans le vote & avec le vote & sans le vote \\
 
 \subsection{Ce qu'il faut retenir}
 
-Shazam ne reconnaît pas une mélodie au sens où nous l'entendons. Il transforme le son en image grâce à la transformée de Fourier, ne garde de cette image que les points les plus brillants, et les relie par paires pour fabriquer des mots de code rares et faciles à chercher. La vraie astuce vient ensuite : parmi toutes les empreintes retrouvées, il ne retient que celles qui racontent la même histoire, c'est-à-dire qui sont toutes décalées du même temps. Sur notre bibliothèque, trois secondes suffisent pour ne jamais se tromper, et le décalage gagnant indique en prime la position de l'extrait au centième de seconde près.
-
-L'expérience montre surtout pourquoi la méthode passe à l'échelle. Compter les empreintes communes fonctionne presque aussi bien sur 7 morceaux, mais l'avance du bon morceau plafonne. Avec le vote, elle augmente à chaque seconde d'écoute. C'est cette propriété, et non la qualité des empreintes seule, qui permet de chercher parmi des dizaines de millions de titres.
+Le vote compte les empreintes qui concordent sur un même décalage. À une seconde, cette règle fait passer la réussite de 92,4\,\% à 95,7\,\%. À trois secondes, les 210 extraits sont identifiés, avec une erreur médiane de 11,93~ms sur leur position.
 
 \subsection{Limites}
 
-\begin{itemize}[leftmargin=1.2em, itemsep=0.2em]
-\item \textbf{Des extraits propres.} Les extraits sont pris directement dans les fichiers, sans bruit, sans micro ni haut-parleur. C'est un choix de cadrage pour isoler le mécanisme : le vrai Shazam doit en plus résister au bruit d'un café, ce que la sélection des pics les plus forts est justement censée permettre.
-\item \textbf{Une petite bibliothèque.} 7 morceaux et 8,4 minutes de musique. Sur une grande base, les taux de reconnaissance seraient plus faibles ; l'avance du bon morceau sur les autres est l'indicateur qui s'extrapole le mieux.
-\item \textbf{Des paramètres réglés à la main.} La taille du voisinage, le seuil de 10~dB et le nombre de paires par ancre ont été choisis après un seul essai comparatif, sans optimisation systématique.
-\item \textbf{Pas d'invariance au tempo ni à la hauteur.} Si l'on accélère un morceau, les écarts $\Delta t$ changent ; si on le transpose, les fréquences $f_1$ et $f_2$ changent. Dans les deux cas, les empreintes ne correspondent plus. Une reprise chantée par un autre artiste n'est donc pas reconnue.
-\item \textbf{Licences.} Trois morceaux sont sous licence non commerciale (CC BY-NC), ce qui convient à une démonstration pédagogique mais pas à un usage commercial.
-\end{itemize}
+Les sept morceaux totalisent 8,4 minutes. Chaque extrait provient directement du catalogue. Il reste à tester des titres inconnus, un enregistrement au micro et du bruit ambiant. Un changement de tempo ou de hauteur peut modifier les empreintes.
+
+Le seuil de 10~dB, le voisinage et le nombre de paires ont été réglés manuellement. Trois titres relèvent d’une licence non commerciale (CC BY-NC).
 
 \subsection{Référence}
 
